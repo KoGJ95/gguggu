@@ -78,6 +78,7 @@ export class World {
         ents.push({ k, x: cx, y: k === 'bat' ? by - 20 : by, hx: cx, hy: by - 20, vx: 0, vy: 0, dir: -1, hp: d.hp, st: k === 'boss' ? 'sleep' : 'patrol', t: 0, cd: 0.6, n: 0, gone: 0, hit: 0 });
       }
     }
+    for (const g of ents) if (g.k === 'gate' && g.arena && (this.gatesMeta[g.id] || {}).keeper) for (const e of ents) if (e.k === 'rat' && e.x >= g.arena[0] && e.x <= g.arena[1]) e.gk = 1;
     this.total = { bell: ents.filter((e) => e.k === 'bell').length, gold: ents.filter((e) => e.k === 'gold').length };
     const maxHp = this.opt.maxHp || 3;
     this.s = {
@@ -481,6 +482,14 @@ export class World {
     const s = this.s, p = s.p, d = ENEMY[e.k], dir = e.x >= p.x ? 1 : -1;
     if (e.st === 'dead' || e.gone || e.st === 'tele' || e.st === 'sleep') return;
     const facing = e.dir === -dir;
+    if (e.gk && !proj && facing && e.st !== 'stun' && (!this.opt.easy || this.rand() < 0.6)) { // 문지기: 정면 공격은 막고 곧바로 반격 자세 → 반격을 패링하거나 등 뒤로 돌아가야 한다
+      this.emit('block', e.x - dir * 18, e.y - 28); p.vx = -dir * 230; p.atk = 0;
+      if (e.st !== 'wind' && e.st !== 'strike') { e.st = 'wind'; e.t = 0; e.vx = 0; this.emit('wind', e.x - dir * 16, e.y - 50); }
+      return;
+    }
+    if (e.k === 'brute' && !proj && e.st !== 'stun' && (e.dw || 0) >= (this.opt.easy ? 5 : 4)) { // 대장 쥐: 한 틈에 맞는 양에 한도. 충격파·돌진을 한 번 보내야 다시 틈이 생긴다 (벽에 박혀 기절하면 무제한)
+      this.emit('block', e.x - dir * 26, e.y - 44); p.vx = -dir * 320; p.atk = 0; e.dir = -dir; if (e.st === 'chase') e.cd = Math.min(e.cd, 0.1); return;
+    }
     if (d.block && !proj && facing && e.st === 'hurt' && (e.ch || 0) >= 2 && !this.opt.easy) { // 연타를 버티고 밀쳐낸다 → 패링/대시로 다시 틈을 만들어야 한다
       e.ch = 0; e.st = 'guard'; e.t = 0; e.cd = 0.05; p.vx = -dir * 230; p.atk = 0; this.emit('block', e.x - dir * 18, e.y - 28); return;
     }
@@ -495,7 +504,9 @@ export class World {
       if (e.k === 'boss') { s.pr = []; for (const o of s.ents) if (isEnemy(o) && o !== e && !o.gone) { o.st = 'dead'; o.t = 0; } }
       return;
     }
-    if (e.k === 'rat' || e.k === 'spear') { if (!crit) { e.ch = e.st === 'hurt' ? (e.ch || 0) + 1 : 1; e.st = 'hurt'; e.t = 0; } e.vx = dir * 150; }
+    if (e.k === 'brute' && !crit) e.dw = (e.dw || 0) + dmg;
+    if (e.gk && !proj && !crit) { e.st = 'stun'; e.t = 0; e.vx = dir * 170; } // 등 뒤에서 맞으면 크게 휘청
+    else if (e.k === 'rat' || e.k === 'spear') { if (!crit) { e.ch = e.st === 'hurt' ? (e.ch || 0) + 1 : 1; e.st = 'hurt'; e.t = 0; } e.vx = dir * 150; }
     else if (e.k === 'boss' && e.st !== 'stun') { e.n2 = (e.n2 || 0) + 1; if (e.n2 >= 3) { e.n2 = 0; this.bossTele(e); } }
   }
 
@@ -642,7 +653,7 @@ export class World {
         break;
       case 'rec': if (e.t > d.rec) { e.st = 'chase'; e.t = 0; e.cd = 0.25 + this.rand() * 0.8; } break;
       case 'hurt': if (e.t > 0.3) { e.st = 'chase'; e.t = 0; e.cd = 0.15 + this.rand() * 0.5; } break;
-      case 'stun': if (e.t > 1.2) { e.st = 'chase'; e.t = 0; e.cd = 0.4; } break;
+      case 'stun': if (e.t > (e.gk ? 1.7 : 1.2)) { e.st = 'chase'; e.t = 0; e.cd = 0.4; } break;
     }
     this.walkEnemy(e, d, tv);
   }
@@ -678,14 +689,14 @@ export class World {
         if (e.cd <= 0) { e.n++; e.t = 0; if (ad > 170 ? e.n % 3 !== 0 : e.n % 3 === 2) { e.st = 'cwind'; this.emit('roar', e.x, e.y - 70); } else { e.st = 'wind'; this.emit('wind', e.x, e.y - 80); } return 0; }
         return ad > 90 ? sg * (rage ? 110 : 80) / this.ez : 0;
       case 'wind': if (e.t > (rage ? 0.6 : 0.78) * this.ez) {
-        e.st = 'rec'; e.t = 0; this.emit('slam', e.x + e.dir * 50, e.y);
+        e.st = 'rec'; e.t = 0; e.dw = 0; this.emit('slam', e.x + e.dir * 50, e.y);
         for (const q of [-1, 1]) s.pr.push({ k: 'wave', x: e.x + e.dir * 40 + q * 20, y: e.y, vx: q * 290 / this.ez, vy: 0, own: 0, t: 0 });
         if (dx * e.dir > -20 && dx * e.dir < 96 && Math.abs(dy) < 50) this.hitPlayer(e, 1, false);
       } return 0;
-      case 'cwind': e.dir = e.t < 0.45 * this.ez ? sg : e.dir; if (e.t > 0.7 * this.ez) { e.st = 'charge'; e.t = 0; } return 0;
+      case 'cwind': e.dir = e.t < 0.45 * this.ez ? sg : e.dir; if (e.t > 0.7 * this.ez) { e.st = 'charge'; e.t = 0; e.dw = 0; } return 0;
       case 'charge': if (ad < 42 && Math.abs(dy) < 50) this.hitPlayer(e, 1, false); if (e.t > 2) { e.st = 'rec'; e.t = 0; } e.vx = e.dir * (rage ? 470 : 400) / this.ez; return e.vx;
       case 'rec': if (e.t > 0.8 * this.ez) { e.st = 'chase'; e.cd = (rage ? 0.4 : 0.8) * this.ez; } return 0;
-      case 'stun': if (e.t > 1.9) { e.st = 'chase'; e.cd = 0.5; e.t = 0; } return 0;
+      case 'stun': if (e.t > 1.9) { e.st = 'chase'; e.cd = 0.5; e.t = 0; e.dw = 0; } return 0;
     }
     return 0;
   }
@@ -715,13 +726,13 @@ export class World {
       } break;
       case 'pillars': if (!e.c) { e.c = 1; const n = phase === 3 ? 6 : 5; for (let i = 0; i < n; i++) s.pr.push({ k: 'pillar', x: i === 0 ? p.x : ax0 + 40 + this.rand() * (ax1 - ax0 - 80), y: e.y, vx: 0, vy: 0, own: 0, t: -i * 0.14 }); this.emit('rumble', e.x, e.y); } if (e.t > 1.9 * this.ez) { e.st = 'idle'; e.t = 0; } break;
       case 'summon': if (!e.c) { e.c = 1; for (const q of [-90, 90]) s.ents.push({ k: 'bat', x: clamp(e.x + q, ax0, ax1), y: e.y - 150, hx: clamp(e.x + q, ax0 + 60, ax1 - 60), hy: e.y - 170, vx: 0, vy: 0, dir: 1, hp: 1, st: 'patrol', t: 0, cd: 0.8, n: 0, gone: 0, hit: 0 }); this.emit('tele', e.x, e.y - 150); } if (e.t > 1) { e.st = 'idle'; e.t = 0; } break;
-      case 'swind': if (e.t > (e.combo < (phase === 3 ? 3 : phase === 2 ? 2 : 1) ? 0.36 : phase === 3 ? 0.46 : 0.56) * this.ez) { e.st = 'strike'; e.t = 0; e.c = 0; this.emit('slash', e.x, e.y - 36); } break;
+      case 'swind': if (e.t > (e.combo < (phase === 3 ? 3 : phase === 2 ? 2 : 1) ? 0.36 : phase === 3 ? 0.46 : phase === 2 ? 0.56 : 0.68) * this.ez) { e.st = 'strike'; e.t = 0; e.c = 0; this.emit('slash', e.x, e.y - 36); } break;
       case 'strike':
         this.moveX(e, 17, 60, e.dir * 330 * DT);
-        if (!e.c && dx * e.dir > -20 && dx * e.dir < 84 && Math.abs(dy) < 56) { const r = this.hitPlayer(e, 1); if (r !== 'miss') e.c = 1; if (r === 'parry') { e.combo--; e.pc = (e.pc || 0) + 1; if (e.combo <= 0 || phase < 3 || this.opt.easy) { e.st = 'stun'; e.t = 0; e.n2 = -99; return; } } }
+        if (!e.c && dx * e.dir > -20 && dx * e.dir < 84 && Math.abs(dy) < 56) { const r = this.hitPlayer(e, 1); if (r !== 'miss') e.c = 1; if (r === 'parry') { e.combo--; e.pc = (e.pc || 0) + 1; if (e.combo <= 0 || phase < 3) { e.st = 'stun'; e.t = 0; e.n2 = -99; return; } } }
         if (e.t > 0.15) { if (--e.combo > 0) { e.st = 'swind'; e.t = 0; e.dir = sg; this.emit('wind', e.x, e.y - 70); } else { e.st = 'idle'; e.t = 0; } }
         break;
-      case 'stun': if (e.t > 1.7) { e.n2 = 0; this.bossTele(e); } break;
+      case 'stun': if (e.t > (phase === 3 && this.opt.easy ? 1.3 : 1.7)) { e.n2 = 0; this.bossTele(e); } break;
       case 'idle': e.dir = sg; if (e.t > (phase === 3 ? 0.7 : 1.1) * this.ez) this.bossTele(e); break;
     }
     e.x = clamp(e.x, ax0 + 20, ax1 - 20);

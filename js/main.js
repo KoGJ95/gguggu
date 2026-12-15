@@ -203,9 +203,9 @@ function onDead() {
 // b: 되감기를 시작한 버튼('rewind' 또는 'jump'). 누르고 있는 동안 계속 되감는다
 function deadRewind(b = 'rewind', code) { if (mode !== 'dead' || $('#dRw').hidden) return; const keep = { rewind: tch.rewind }; show(null); stale.delete(code); if (code) { down.add(code); hold[b] = true; } tch.rewind = keep.rewind; mode = 'play'; startRewind(true, b); }
 $('#dRw').onclick = () => deadRewind();
-{ // 버튼은 누르자마자 숨겨지므로 손을 떼는 이벤트는 창 전체에서 받는다 (같은 손가락만)
+{ // 버튼은 누르자마자 숨겨지므로 손을 떼는 이벤트는 창 전체에서 받는다 (같은 손가락·마우스만). 마우스도 누르는 순간 시작해 누르는 동안 계속 되감는다
   const b = $('#dRw'); let id = null; const off = (e) => { if (id === null || (e && e.pointerId !== id)) return; id = null; tch.rewind = false; };
-  b.addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse') return; e.preventDefault(); id = e.pointerId; tch.rewind = true; deadRewind(); });
+  b.addEventListener('pointerdown', (e) => { if (e.button) return; e.preventDefault(); id = e.pointerId; tch.rewind = true; deadRewind(); });
   for (const t of ['pointerup', 'pointercancel']) addEventListener(t, off, true); b.addEventListener('lostpointercapture', off); addEventListener('blur', () => off());
 }
 const canRewind = () => w.hist.length >= 10 && (save.set.easy || lives > 1);
@@ -257,7 +257,7 @@ function hud(force) {
   setHtml('#lives', ez ? 'ez' : lives, () => (ez ? PAW + ' ∞' : Array.from({ length: maxLives() }, (_, i) => (i < lives ? PAW : PAW.replace('<svg', '<svg class="off"'))).join('')));
   const left = isRun && !ez && save.run ? save.run.limit - save.run.time : null, c = $('#clock'), tx = left !== null ? L('알람까지 ', 'Alarm in ') + fmtTime(left) : fmtTime(chTime); if (c.textContent !== tx) { c.textContent = tx; c.classList.toggle('low', left !== null && left < 300); }
   const q = L('방울', 'Bells') + ` ${s.bells}` + (w.total.gold ? ` · ` + L('황금 츄르', 'Golden') + ` ${(save.goldIds[ci + 1] || []).length}/${w.total.gold}` : ''); if ($('#coins').textContent !== q) $('#coins').textContent = q;
-  const b = s.bossOn && s.ents.find((e) => e.k === 'boss'); $('#boss').hidden = !b || b.gone || b.hp <= 0; if (b) $('#boss i').style.width = clamp(b.hp / 42 * 100, 0, 100) + '%';
+  const b = s.bossOn && s.ents.find((e) => e.k === 'boss'); $('#boss').hidden = !b || b.gone || b.hp <= 0; $('#hint').classList.toggle('boss', !$('#boss').hidden); if (b) $('#boss i').style.width = clamp(b.hp / 42 * 100, 0, 100) + '%';
 }
 function events() {
   for (const e of w.ev) {
@@ -277,9 +277,10 @@ function snackPanel() {
     if (p.ph) { const t = document.createElement('button'); t.className = 'ph'; t.disabled = g < p.n; t.setAttribute('aria-label', g >= p.n ? L(p.ph.ko, p.ph.en) : L('잠긴 사진', 'Locked photo')); if (g >= p.n) { t.style.backgroundImage = `url(${p.ph.src})`; t.onclick = () => { sfx('page'); const v = $('#photo'); v.querySelector('img').src = p.ph.src; v.querySelector('figcaption').textContent = L(p.ph.ko, p.ph.en); v.hidden = false; }; } else t.textContent = '?'; li.append(t); } else li.append(document.createElement('span'));
     box.append(li); }
 }
-let stepAcc = 0;
+let stepAcc = 0, armRw = null;
 function play(dt) {
-  if (!rw && w.s.p.dead && (edge.jump || edge.rewind)) { const b = edge.rewind ? 'rewind' : 'jump'; clearEdges(); if (w.s.p.dead >= 0.2 && canRewind()) startRewind(false, b); }
+  // 쓰러진 직후 0.2초 안에 누른 키는 그때까지 계속 누르고 있을 때만 되감는다 (길게 누르기). 0.2초 뒤에 누르면 바로
+  if (!rw && w.s.p.dead) { const pd = w.s.p.dead; if (edge.jump || edge.rewind) { const b = edge.rewind ? 'rewind' : 'jump'; clearEdges(); if (pd >= 0.2) { armRw = null; if (canRewind()) startRewind(false, b); } else armRw = b; } else if (armRw && pd >= 0.2) { const b = armRw; armRw = null; if (isDown(b) && canRewind()) startRewind(false, b); } } else armRw = null;
   if (rw) { stepRewind(dt); w.ev.length = 0; return; }
   if (freeze > 0) { freeze -= dt; return; }
   let sp = 1; if (slow > 0) { slow -= dt; sp = 0.4; } acc += dt * sp;

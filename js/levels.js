@@ -20,7 +20,7 @@ function build(ch) {
     }
     for (const m of sg.movers || []) meta.movers.push({ x: (x0 + m.c) * T, y: (up + m.r) * T, w: m.w, dx: (m.dx || 0) * T, dy: (m.dy || 0) * T, period: m.period, ph: m.ph || 0 });
     for (const h of sg.hints || []) meta.hints.push({ x0: (x0 + h[0]) * T, x1: (x0 + h[1]) * T, ko: h[2], en: h[3] });
-    for (const k in sg.gates || {}) { const g = sg.gates[k]; meta.gates[si * 8 + k.charCodeAt(0) - 96] = { hold: g.hold || 0, arena: g.arena ? g.arena.map((c) => (x0 + c) * T) : null }; }
+    for (const k in sg.gates || {}) { const g = sg.gates[k]; meta.gates[si * 8 + k.charCodeAt(0) - 96] = { hold: g.hold || 0, arena: g.arena ? g.arena.map((c) => (x0 + c) * T) : null, keeper: !!g.keeper }; }
     if (sg.shadow) meta.shadow.push([(x0 + sg.shadow[0]) * T, (x0 + sg.shadow[1]) * T]);
     if (sg.boss) meta.arena = sg.boss.map((c) => (x0 + c) * T);
     x0 += w;
@@ -152,7 +152,7 @@ const CH2 = {
 ..............................b...
 ...........h.........R........b..K
 ##################################`,
-      gates: { b: { arena: [0, 29] } },
+      gates: { b: { arena: [0, 29], keeper: 1 } }, // 문지기 칼쥐: 정면 연타는 막고 반격, 패링·등 뒤에는 크게 무너진다
       hints: [[2, 16, '적이 번뜩일 때 {parry} → 패링 성공 후 {atk} 은 피해 2배', 'When a foe flashes, {parry} → then {atk} for double damage']] },
     { m: `
 ......................................
