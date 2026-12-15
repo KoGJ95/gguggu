@@ -294,6 +294,7 @@ function play(dt) {
   }
   const p = w.s.p, h = w.hints.find((q) => p.x > q.x0 && p.x < q.x1); if (h !== hintOn) { hintOn = h; setHint(h ? L(h.ko, h.en) : null); }
   if (!w.s.bossOn) setIntense(w.s.ents.some((e) => isEnemy(e) && !e.gone && !['patrol', 'dead', 'up', 'sleep'].includes(e.st) && Math.abs(e.x - p.x) < 420) ? 1 : 0);
+  else { const b = w.s.ents.find((e) => e.k === 'boss'); setIntense(b && !b.gone && b.hp > 0 && b.hp <= 28 ? 1 : 0); } // 보스 페이즈2(hp 28 이하)부터 음악 강화층
 }
 let slowN = 0;
 function frame(now) {
