@@ -6,6 +6,8 @@ import { OUTFITS, CatRig } from './rig.js';
 import { THEMES, paintSky, paintLayers, LAYER } from './art.js';
 import { initAudio, setVolume, sfx, music, setIntense, duck, suspend, purr } from './audio.js';
 import { clamp, fmtTime, fmtTimeMs, lerp } from './util.js';
+import { HD } from './hd/sheets.js';
+import { iconCss } from './hd/draw.js';
 
 const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
 const LIMIT = 1800, LIVES = 9, KEY = 'kkukku-save-1';
@@ -253,7 +255,9 @@ const H = {};
 const setHtml = (id, k, f) => { if (H[id] !== k) { H[id] = k; $(id).innerHTML = f(); } }; // 고정된 SVG 문자열만 넣는다
 function hud(force) {
   if (!w) return; if (force) for (const k in H) delete H[k]; const s = w.s, p = s.p, ez = save.set.easy;
-  setHtml('#hp', `${p.hp}/${p.max}`, () => Array.from({ length: p.max }, (_, i) => (i < p.hp ? HEART.replace('"F"', '"#ff5a6e"') : HEART.replace('"F"', '"#3a2a4a"').replace('<svg', '<svg class="off"'))).join(''));
+  const hi = HD.ui && [iconCss('heart_full'), iconCss('heart_empty')]; document.body.classList.toggle('hdui', !!HD.ui); // 손그림 HUD 아이콘이 있으면 하트를 그것으로
+  if (hi && hi[0] && hi[1]) { const k = `hd${p.hp}/${p.max}`; if (H['#hp'] !== k) { H['#hp'] = k; const e = $('#hp'); e.textContent = ''; for (let i = 0; i < p.max; i++) { const h = document.createElement('i'); h.className = 'hdi' + (i < p.hp ? '' : ' off'); h.style.cssText = hi[i < p.hp ? 0 : 1]; e.append(h); } } }
+  else setHtml('#hp', `${p.hp}/${p.max}`, () => Array.from({ length: p.max }, (_, i) => (i < p.hp ? HEART.replace('"F"', '"#ff5a6e"') : HEART.replace('"F"', '"#3a2a4a"').replace('<svg', '<svg class="off"'))).join(''));
   setHtml('#lives', ez ? 'ez' : lives, () => (ez ? PAW + ' ∞' : Array.from({ length: maxLives() }, (_, i) => (i < lives ? PAW : PAW.replace('<svg', '<svg class="off"'))).join('')));
   const left = isRun && !ez && save.run ? save.run.limit - save.run.time : null, c = $('#clock'), tx = left !== null ? L('알람까지 ', 'Alarm in ') + fmtTime(left) : fmtTime(chTime); if (c.textContent !== tx) { c.textContent = tx; c.classList.toggle('low', left !== null && left < 300); }
   const q = L('방울', 'Bells') + ` ${s.bells}` + (w.total.gold ? ` · ` + L('황금 츄르', 'Golden') + ` ${(save.goldIds[ci + 1] || []).length}/${w.total.gold}` : ''); if ($('#coins').textContent !== q) $('#coins').textContent = q;

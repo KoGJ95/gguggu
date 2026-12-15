@@ -1,0 +1,83 @@
+{
+  "style": "option_b_cozy_2d_cartoon",
+  "resolution": [
+    1280,
+    720
+  ],
+  "subtitleSafeBottomRatio": 0.24,
+  "scenes": {
+    "bed": {
+      "ready": true,
+      "webp": "cutscenes/bed.webp",
+      "jpg": "cutscenes/bed.jpg",
+      "usage": [
+        "INTRO[0]",
+        "OUTRO[1]"
+      ],
+      "kenBurns": {
+        "scaleFrom": 1.0,
+        "scaleTo": 1.04,
+        "dx": 0,
+        "dy": -8
+      }
+    },
+    "grab": {
+      "ready": true,
+      "webp": "cutscenes/grab.webp",
+      "jpg": "cutscenes/grab.jpg",
+      "usage": [
+        "INTRO[1]"
+      ],
+      "kenBurns": {
+        "scaleFrom": 1.0,
+        "scaleTo": 1.05,
+        "dx": -10,
+        "dy": -6
+      }
+    },
+    "leap": {
+      "ready": true,
+      "webp": "cutscenes/leap.webp",
+      "jpg": "cutscenes/leap.jpg",
+      "usage": [
+        "INTRO[2]"
+      ],
+      "kenBurns": {
+        "scaleFrom": 1.0,
+        "scaleTo": 1.06,
+        "dx": 14,
+        "dy": -8
+      }
+    },
+    "mirror": {
+      "ready": true,
+      "webp": "cutscenes/mirror.webp",
+      "jpg": "cutscenes/mirror.jpg",
+      "usage": [
+        "MIRROR[0]",
+        "MIRROR[1]"
+      ],
+      "kenBurns": {
+        "scaleFrom": 1.0,
+        "scaleTo": 1.04,
+        "dx": 0,
+        "dy": -4
+      }
+    },
+    "dawn": {
+      "ready": true,
+      "webp": "cutscenes/dawn.webp",
+      "jpg": "cutscenes/dawn.jpg",
+      "usage": [
+        "OUTRO[0]",
+        "ending_bg"
+      ],
+      "kenBurns": {
+        "scaleFrom": 1.0,
+        "scaleTo": 1.04,
+        "dx": 0,
+        "dy": -6
+      }
+    }
+  }
+}

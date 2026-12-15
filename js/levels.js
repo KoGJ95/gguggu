@@ -153,7 +153,7 @@ const CH2 = {
 ...........h.........R........b..K
 ##################################`,
       gates: { b: { arena: [0, 29], keeper: 1 } }, // 문지기 칼쥐: 정면 연타는 막고 반격, 패링·등 뒤에는 크게 무너진다
-      hints: [[2, 16, '적이 번뜩일 때 {parry} → 패링 성공 후 {atk} 은 피해 2배', 'When a foe flashes, {parry} → then {atk} for double damage']] },
+      hints: [[2, 16, '방패 쥐는 정면 공격을 막는다! 번뜩일 때 {parry}, 또는 등 뒤로', 'Shield rats block attacks from the front! {parry} when they flash, or get behind them']] },
     { m: `
 ......................................
 ........C.......C...C.......C...C.....
@@ -313,7 +313,7 @@ const CH3 = {
 .......................................a.
 ....h.......L............Q.............a.
 #########################################`,
-  gates: { a: { arena: [0, 38] } } },
+  gates: { a: { arena: [0, 38] } }, hints: [[14, 24, '방패 쥐는 정면 공격을 막는다! 번뜩일 때 {parry}, 또는 등 뒤로', 'Shield rats block attacks from the front! {parry} when they flash, or get behind them']] },
     { m: `
 ........................................
 ..T........T..........T.........T.......
@@ -462,7 +462,7 @@ const CH5 = {
 ................===......................a.
 ....h.......Q..........L.......R.........a.
 ###########################################`,
-  gates: { a: { arena: [0, 40] } } },
+  gates: { a: { arena: [0, 40] } }, hints: [[2, 11, '방패 쥐는 정면 공격을 막는다! 번뜩일 때 {parry}, 또는 등 뒤로', 'Shield rats block attacks from the front! {parry} when they flash, or get behind them']] },
     { m: `
 ..........................................
 ...............*........*.................
