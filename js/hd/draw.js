@@ -95,17 +95,27 @@ export class CatSprite {
     const want = !p.g && !p.st?.match?.(/hang|climb|cling/) && !p.pose ? clamp((p.vy || 0) / 1400, -0.22, 0.22) * (p.dir || 1) * (this.jp ? 0.4 : 1) : 0; this.tilt = lerp(this.tilt, want, 1 - Math.exp(-dt * 12));
   }
   // 고양이 점프 (kkukku_jump 시트가 있을 때만, 표시 전용 — 물리·판정은 그대로):
-  // 점프 직후 60ms 웅크림 → 상승 초반 도약 → vy 로 상승·정점·하강 → 착지 120ms. 난간 오르기도 같은 순서, 끝나면 착지.
-  // 착지 직후에는 걷기·달리기보다 착지 포즈가 먼저라 발판에 올라설 때 사람처럼 걷는 프레임이 나오지 않는다.
+  // 웅크림 55ms(crouch_0→1) → 상승 전반(vy<-280, 약 190ms) 도약(launch) 유지 → 상승 → 정점(-100≤vy≤120, 둥글게) → 하강(앞발 먼저) → 착지 2프레임(70ms씩).
+  // 난간 오르기도 같은 순서, 끝나면 착지. 착지 직후에는 걷기·달리기보다 착지 포즈가 먼저라 사람처럼 걷는 프레임이 나오지 않는다.
+  // 스크래처 벽 오르기(cling)는 kkukku_climb 시트가 있으면 그것으로(climbPose).
   jumpPose(p, c) {
-    if (this.sheet !== 'kkukku' || !HD.catJump || p.pose) return null; const J = (n) => frame('kkukku_jump/' + n);
+    if (this.sheet !== 'kkukku' || p.pose) return null;
+    const w = this.climbPose(p); if (w) return w; if (!HD.catJump) return null; const J = (n) => frame('kkukku_jump/' + n);
     if (p.st === 'climb') { const k = p.ct || 0; return J(k < 0.25 ? 'crouch_1' : k < 0.45 ? 'launch_0' : k < 0.75 ? 'air_up_0' : 'air_peak_0'); }
     if (c === 'jump_up' || c === 'jump_fall') {
-      const vy = p.vy || 0; if (this.jt < 0.06 && !this.dj) return J('crouch_1'); if (this.jt < 0.13 && vy < 0) return J('launch_0');
-      return J(vy < -80 ? 'air_up_0' : vy <= 80 ? 'air_peak_0' : 'air_fall_0');
+      const vy = p.vy || 0; if (!this.dj && this.jt < 0.055) return J(this.jt < 0.025 ? 'crouch_0' : 'crouch_1');
+      return J(vy < -280 ? 'launch_0' : vy < -100 ? 'air_up_0' : vy <= 120 ? 'air_peak_0' : 'air_fall_0');
     }
-    if (p.g && this.lt < 0.12 && /^(walk|run|land|idle|sit|sleep)$/.test(c)) return J(this.lt < 0.06 ? 'land_0' : 'land_1');
+    if (p.g && this.lt < 0.14 && /^(walk|run|land|idle|sit|sleep)$/.test(c)) return J(this.lt < 0.07 ? 'land_0' : 'land_1');
     return null;
+  }
+  // 스크래처 벽 오르기 (kkukku_climb 시트, 표시 전용): 움직이면 오른 거리(p.dist)에 맞춰 climb_0/1/2/1, 멈추면 hang,
+  // 벽에서 꼭대기로 넘어가는(cling → hang → climb) 동안은 mantle 2프레임. 시트가 없으면 null → 기존 cling 클립.
+  climbPose(p) {
+    if (!HD.catClimb) { this.wc = 0; return null; } const C = (n) => frame('kkukku_climb/' + n);
+    if (p.st === 'cling') { this.wc = 1; if (!p.vy) return C('hang_0'); return C(['climb_0', 'climb_1', 'climb_2', 'climb_1'][Math.floor((p.dist || 0) / 27) % 4]); }
+    if (this.wc && (p.st === 'hang' || p.st === 'climb')) return C(p.st === 'climb' && (p.ct || 0) > 0.4 ? 'mantle_1' : 'mantle_0');
+    this.wc = 0; return null;
   }
   // 움직임에 맞춘 스쿼시·스트레치 (스펙 3장 권장값)
   react(e) {
@@ -127,6 +137,8 @@ export class CatSprite {
   // (X, Y) = 발바닥, 월드 단위. k: 추가 배율(타이틀 등)
   draw(x, p, X, Y, dir, alpha = 1, k = 1) {
     const f = this.frame(p); if (!f) return false; const sq = this.sq, sc = k / (f.sc || 2), real = this.an.def?.name, wall = !this.jp && /hang|climb|cling/.test(this.clip) && real !== 'cling';
+    // 오르기 시트: 발바닥이 그림 폭의 wallAnchorX 에 있어 벽(p.x + side·HW)에 바짝 붙도록 옮기고, 벽이 왼쪽이면 좌우 반전. 꼭대기를 넘으며 서서히 원래 자리로
+    if (f.wall != null && p.side) { const ov = p.st === 'climb' ? clamp(((p.ct || 0) - 0.45) / 0.55, 0, 1) : 0; dir = p.side; X += p.side * (15 /* PH.HW */ - (f.wall - 0.5) * f.w * sc) * (1 - ov); }
     x.save(); x.globalAlpha = alpha; x.translate(X + (sq.ox || 0) * dir * k, Y);
     if (wall) { x.translate(0, -26 * k); x.rotate(-Math.PI / 2 * dir); x.scale(dir * sc, sc); x.drawImage(f.img, f.x, f.y, f.w, f.h, -f.w / 2, -f.h * 0.55, f.w, f.h); } // 매달리기 그림이 아직 없으면 점프 자세를 벽 쪽으로 세운다
     else {
