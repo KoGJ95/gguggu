@@ -85,20 +85,34 @@ const FB = { die: 'hurt', hurt: 'idle', hang: 'cling', climb: 'cling', cling: 'j
 const has = (n) => !!frame('kkukku/' + n);
 export class CatSprite {
   // sheet: 'kkukku'(게임) 또는 'kkukku_title'(타이틀 정면 앉기)
-  constructor(sheet = 'kkukku') { this.sheet = sheet; this.an = new Animator(sheet, FB); this.sq = new Squash(); this.clip = 'idle'; this.tilt = 0; }
+  constructor(sheet = 'kkukku') { this.sheet = sheet; this.an = new Animator(sheet, FB); this.sq = new Squash(); this.clip = 'idle'; this.tilt = 0; this.jt = 9; this.lt = 9; this.dj = 0; this.jp = null; this.pst = 'n'; }
   get ready() { return this.sheet === 'kkukku' ? !!HD.cat : !!HD.catTitle; }
   // 플레이어(또는 연출용 {pose}) 상태로 클립을 고른다
   update(p, dt) {
     if (!this.ready) return; const c = (this.clip = catClip(p)); this.an.play(c, c.startsWith('claw') && c !== this.an.name);
     this.an.update(dt, { dist: p.dist || 0 }); this.sq.update(dt);
-    const want = !p.g && !p.st?.match?.(/hang|climb|cling/) && !p.pose ? clamp((p.vy || 0) / 1400, -0.22, 0.22) * (p.dir || 1) : 0; this.tilt = lerp(this.tilt, want, 1 - Math.exp(-dt * 12));
+    this.jt += dt; this.lt += dt; if (this.pst === 'climb' && p.st !== 'climb') this.lt = 0; this.pst = p.st; this.jp = this.jumpPose(p, c);
+    const want = !p.g && !p.st?.match?.(/hang|climb|cling/) && !p.pose ? clamp((p.vy || 0) / 1400, -0.22, 0.22) * (p.dir || 1) * (this.jp ? 0.4 : 1) : 0; this.tilt = lerp(this.tilt, want, 1 - Math.exp(-dt * 12));
+  }
+  // 고양이 점프 (kkukku_jump 시트가 있을 때만, 표시 전용 — 물리·판정은 그대로):
+  // 점프 직후 60ms 웅크림 → 상승 초반 도약 → vy 로 상승·정점·하강 → 착지 120ms. 난간 오르기도 같은 순서, 끝나면 착지.
+  // 착지 직후에는 걷기·달리기보다 착지 포즈가 먼저라 발판에 올라설 때 사람처럼 걷는 프레임이 나오지 않는다.
+  jumpPose(p, c) {
+    if (this.sheet !== 'kkukku' || !HD.catJump || p.pose) return null; const J = (n) => frame('kkukku_jump/' + n);
+    if (p.st === 'climb') { const k = p.ct || 0; return J(k < 0.25 ? 'crouch_1' : k < 0.45 ? 'launch_0' : k < 0.75 ? 'air_up_0' : 'air_peak_0'); }
+    if (c === 'jump_up' || c === 'jump_fall') {
+      const vy = p.vy || 0; if (this.jt < 0.06 && !this.dj) return J('crouch_1'); if (this.jt < 0.13 && vy < 0) return J('launch_0');
+      return J(vy < -80 ? 'air_up_0' : vy <= 80 ? 'air_peak_0' : 'air_fall_0');
+    }
+    if (p.g && this.lt < 0.12 && /^(walk|run|land|idle|sit|sleep)$/.test(c)) return J(this.lt < 0.06 ? 'land_0' : 'land_1');
+    return null;
   }
   // 움직임에 맞춘 스쿼시·스트레치 (스펙 3장 권장값)
   react(e) {
     switch (e.t) {
-      case 'jump': this.sq.play([{ sx: 1.16, sy: 0.84, t: 0.035 }, { sx: 0.88, sy: 1.14, t: 0 }]); break;
-      case 'djump': case 'leap': this.sq.play([{ sx: 0.86, sy: 1.18, t: 0 }]); break;
-      case 'land': if (e.v > 200) { const a = Math.min(0.2, e.v / 3600); this.sq.play([{ sx: 1 + a, sy: 1 - a, t: 0.03 }]); } break;
+      case 'jump': this.jt = 0; this.dj = 0; this.lt = 9; if (HD.catJump) { this.sq.play([{ sx: 0.94, sy: 1.06, t: 0 }]); break; } this.sq.play([{ sx: 1.16, sy: 0.84, t: 0.035 }, { sx: 0.88, sy: 1.14, t: 0 }]); break; // 웅크림 그림이 있으면 눌림은 그림이 맡는다
+      case 'djump': case 'leap': this.jt = 0; this.dj = e.t === 'djump' ? 1 : 0; this.lt = 9; this.sq.play([{ sx: 0.86, sy: 1.18, t: 0 }]); break;
+      case 'land': this.lt = 0; this.jt = 9; if (e.v > 200) { const a = Math.min(0.2, e.v / 3600); this.sq.play([{ sx: 1 + a, sy: 1 - a, t: 0.03 }]); } break;
       case 'dash': this.sq.play([{ sx: 0.9, sy: 1.08, t: 0.03, ox: -2 }, { sx: 1.22, sy: 0.86, t: 0 }]); break;
       case 'swipe': this.sq.play([{ sx: 0.95, sy: 1.04, t: 0.02, ox: -2 }, { sx: 1.08, sy: 0.95, t: 0, ox: 3 }]); break;
       case 'hurt': this.sq.play([{ sx: 0.86, sy: 1.12, t: 0.05 }]); break;
@@ -106,12 +120,13 @@ export class CatSprite {
   }
   // 점프는 상승·하강 프레임이 따로 있으면 속도로 고른다
   frame(p) {
+    if (this.jp) return this.jp;
     if (this.sheet === 'kkukku' && (this.clip === 'jump_up' || this.clip === 'jump_fall') && has('jump_up') && has('jump_fall')) return frame('kkukku/' + this.clip);
     return this.an.frame;
   }
   // (X, Y) = 발바닥, 월드 단위. k: 추가 배율(타이틀 등)
   draw(x, p, X, Y, dir, alpha = 1, k = 1) {
-    const f = this.frame(p); if (!f) return false; const sq = this.sq, sc = k / (f.sc || 2), real = this.an.def?.name, wall = /hang|climb|cling/.test(this.clip) && real !== 'cling';
+    const f = this.frame(p); if (!f) return false; const sq = this.sq, sc = k / (f.sc || 2), real = this.an.def?.name, wall = !this.jp && /hang|climb|cling/.test(this.clip) && real !== 'cling';
     x.save(); x.globalAlpha = alpha; x.translate(X + (sq.ox || 0) * dir * k, Y);
     if (wall) { x.translate(0, -26 * k); x.rotate(-Math.PI / 2 * dir); x.scale(dir * sc, sc); x.drawImage(f.img, f.x, f.y, f.w, f.h, -f.w / 2, -f.h * 0.55, f.w, f.h); } // 매달리기 그림이 아직 없으면 점프 자세를 벽 쪽으로 세운다
     else {
