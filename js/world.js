@@ -16,7 +16,7 @@ const ENEMY = {
   boss: { w: 34, h: 66, hp: 42 },
 };
 export const isEnemy = (e) => e.k in ENEMY;
-const CH2EN = { R: 'rat', L: 'spear', V: 'bat', O: 'cobra', M: 'brute', Z: 'boss' };
+const CH2EN = { R: 'rat', Q: 'rat', L: 'spear', V: 'bat', O: 'cobra', M: 'brute', Z: 'boss' };
 const NOIN = {};
 
 export class World {
@@ -75,7 +75,7 @@ export class World {
         }
       } else if (c in CH2EN && !this.opt.noEnemies) {
         const k = CH2EN[c], d = ENEMY[k];
-        ents.push({ k, x: cx, y: k === 'bat' ? by - 20 : by, hx: cx, hy: by - 20, vx: 0, vy: 0, dir: -1, hp: d.hp, st: k === 'boss' ? 'sleep' : 'patrol', t: 0, cd: 0.6, n: 0, gone: 0, hit: 0 });
+        ents.push({ k, x: cx, y: k === 'bat' ? by - 20 : by, hx: cx, hy: by - 20, vx: 0, vy: 0, dir: -1, hp: d.hp, st: k === 'boss' ? 'sleep' : 'patrol', t: 0, cd: 0.6, n: 0, gone: 0, hit: 0, ...(c === 'Q' ? { gk: 1 } : {}) }); // Q: 문지기형 칼쥐
       }
     }
     for (const g of ents) if (g.k === 'gate' && g.arena && (this.gatesMeta[g.id] || {}).keeper) for (const e of ents) if (e.k === 'rat' && e.x >= g.arena[0] && e.x <= g.arena[1]) e.gk = 1;
@@ -482,9 +482,9 @@ export class World {
     const s = this.s, p = s.p, d = ENEMY[e.k], dir = e.x >= p.x ? 1 : -1;
     if (e.st === 'dead' || e.gone || e.st === 'tele' || e.st === 'sleep') return;
     const facing = e.dir === -dir;
-    if (e.gk && !proj && facing && e.st !== 'stun' && (!this.opt.easy || this.rand() < 0.6)) { // 문지기: 정면 공격은 막고 곧바로 반격 자세 → 반격을 패링하거나 등 뒤로 돌아가야 한다
+    if (e.gk && !proj && facing && e.st !== 'stun') { // 문지기: 정면 공격은 막고 곧바로 반격 자세 → 반격을 패링하거나 등 뒤로 돌아가야 한다 (이야기 모드: 예고가 길고 반격은 밀쳐내기만)
       this.emit('block', e.x - dir * 18, e.y - 28); p.vx = -dir * 230; p.atk = 0;
-      if (e.st !== 'wind' && e.st !== 'strike') { e.st = 'wind'; e.t = 0; e.vx = 0; this.emit('wind', e.x - dir * 16, e.y - 50); }
+      if (e.st !== 'wind' && e.st !== 'strike') { e.st = 'wind'; e.t = 0; e.vx = 0; e.ctr = 1; this.emit('wind', e.x - dir * 16, e.y - 50); }
       return;
     }
     if (e.k === 'brute' && !proj && e.st !== 'stun' && (e.dw || 0) >= (this.opt.easy ? 5 : 4)) { // 대장 쥐: 한 틈에 맞는 양에 한도. 충격파·돌진을 한 번 보내야 다시 틈이 생긴다 (벽에 박혀 기절하면 무제한)
@@ -505,7 +505,7 @@ export class World {
       return;
     }
     if (e.k === 'brute' && !crit) e.dw = (e.dw || 0) + dmg;
-    if (e.gk && !proj && !crit) { e.st = 'stun'; e.t = 0; e.vx = dir * 170; } // 등 뒤에서 맞으면 크게 휘청
+    if (e.gk && !proj && !crit) { e.st = 'stun'; e.t = 0; e.vx = dir * 170; e.ctr = 0; } // 등 뒤에서 맞으면 크게 휘청
     else if (e.k === 'rat' || e.k === 'spear') { if (!crit) { e.ch = e.st === 'hurt' ? (e.ch || 0) + 1 : 1; e.st = 'hurt'; e.t = 0; } e.vx = dir * 150; }
     else if (e.k === 'boss' && e.st !== 'stun') { e.n2 = (e.n2 || 0) + 1; if (e.n2 >= 3) { e.n2 = 0; this.bossTele(e); } }
   }
@@ -641,15 +641,16 @@ export class World {
         if (ad < d.range + 16 && Math.abs(dy) < 46 && e.cd <= 0 && !busy && see) { e.st = 'wind'; e.t = 0; tv = 0; this.emit('wind', e.x + sg * 16, e.y - 50); }
         break;
       }
-      case 'wind': e.vx = approach(e.vx, 0, 900 * DT); if (e.t > d.wind * this.ez) { e.st = 'strike'; e.t = 0; e.n = 0; e.vx = e.dir * 200; this.emit('slash', e.x, e.y - 30); } break;
+      case 'wind': e.vx = approach(e.vx, 0, 900 * DT); if (e.t > d.wind * this.ez * (e.ctr && this.opt.easy ? 1.6 : 1)) { e.st = 'strike'; e.t = 0; e.n = 0; e.vx = e.dir * 200; this.emit('slash', e.x, e.y - 30); } break;
       case 'strike':
         tv = e.dir * 120;
+        if (e.gk && !this.opt.easy && dx * e.dir < 24) { tv = 0; e.vx = 0; } // 문지기는 헛친 베기로 꾸꾸를 지나쳐 등을 내주지 않는다 (등 뒤는 대시로 직접 돌아가야)
         if (!e.n && dx * e.dir > -14 && dx * e.dir < d.reach && Math.abs(dy) < 40) {
-          const r = this.hitPlayer(e, 1);
-          if (r === 'parry') { e.st = 'stun'; e.t = 0; e.vx = -e.dir * 160; e.n = 0; return; }
+          const r = this.hitPlayer(e, e.ctr && this.opt.easy ? 0 : 1);
+          if (r === 'parry') { e.st = 'stun'; e.t = 0; e.vx = -e.dir * 160; e.n = 0; e.ctr = 0; return; }
           if (r !== 'miss') e.n = 1;
         }
-        if (e.t > d.strike) { e.st = 'rec'; e.t = 0; e.n = 0; }
+        if (e.t > d.strike) { e.st = 'rec'; e.t = 0; e.n = 0; e.ctr = 0; }
         break;
       case 'rec': if (e.t > d.rec) { e.st = 'chase'; e.t = 0; e.cd = 0.25 + this.rand() * 0.8; } break;
       case 'hurt': if (e.t > 0.3) { e.st = 'chase'; e.t = 0; e.cd = 0.15 + this.rand() * 0.5; } break;
