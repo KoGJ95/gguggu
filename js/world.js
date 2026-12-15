@@ -24,7 +24,7 @@ export class World {
     this.level = level;
     this.opt = opt; // easy, noEnemies, noItems, maxHp
     this.ev = [];
-    this.hist = [];
+    this.hist = []; this.histOk = []; // histOk[i]: hist[i]이 복귀 자리로 얼마나 안전한지 (safeLevel)
     this.parse();
     this.start = JSON.stringify(this.s);
     this.cpSnap = this.start;
@@ -187,8 +187,31 @@ export class World {
   }
   record() { // 2프레임마다 호출 → 최대 8초
     if (Math.round(this.s.t * 60) % 2) return;
-    this.hist.push(JSON.stringify(this.s));
-    if (this.hist.length > 240) this.hist.shift();
+    this.hist.push(JSON.stringify(this.s)); this.histOk.push(this.safeLevel());
+    if (this.hist.length > 240) { this.hist.shift(); this.histOk.shift(); }
+  }
+  // 되감기·부활 뒤 곧바로 죽지 않을 자리인가. 2 = 안전 (땅 위, 낭떠러지·함정과 거리, 적·투사체 공격 범위 밖)
+  // 1 = 지형만 안전 (적은 가깝지만 무적 시간으로 버틸 수 있음), 0 = 위험 (공중, 낭떠러지 끝, 가시·톱니문·진자·무너지는 바닥 근처)
+  safeLevel() {
+    const s = this.s, p = s.p;
+    if (p.dead || s.win || !p.g || p.plat >= 0 || p.hurt > 0 || p.hp <= 0) return 0;
+    const floor = (x) => { const tx = Math.floor(x / T), ty = Math.floor((p.y + 2) / T); return this.solid(tx, ty) || this.tile(tx, ty) === 2; };
+    if (!floor(p.x - 40) || !floor(p.x) || !floor(p.x + 40)) return 0; // 발밑과 양옆 한 칸 가까이 땅이 있어야 (낭떠러지 끝 제외)
+    let lv = 2;
+    for (const e of s.ents) {
+      const dx = Math.abs(e.x - p.x);
+      switch (e.k) {
+        case 'spike': if (dx < 110 && Math.abs(e.y - p.y) < 70) return 0; break;
+        case 'loose': if (dx < 90 && Math.abs(e.y - p.y) < 70) return 0; break;
+        case 'chomp': if (dx < 100 && p.y > e.y - 30 && p.y - 34 < e.y2 + 30) return 0; break;
+        case 'pend': if (dx < T * 3.3 + 50 && p.y > e.y && p.y - 60 < e.y + T * 3.3 + 30) return 0; break;
+        case 'dart': if (Math.abs(e.y - (p.y - 20)) < 44 && (p.x - e.x) * e.dir > 0 && dx < 520) lv = 1; break;
+        default:
+          if (isEnemy(e) && !e.gone && e.st !== 'dead' && e.st !== 'sleep') { const r = e.k === 'boss' ? 300 : e.k === 'brute' ? 260 : 210; if (dx < r && Math.abs(e.y - p.y) < (e.k === 'bat' ? 220 : 150)) lv = 1; }
+      }
+    }
+    for (const q of s.pr) if (Math.abs(q.x - p.x) < 280 && Math.abs(q.y - p.y) < 160) lv = 1;
+    return lv;
   }
   load(json) { this.s = JSON.parse(json); }
   snap() { return JSON.stringify(this.s); }
