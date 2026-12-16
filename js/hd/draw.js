@@ -33,6 +33,7 @@ export function cutFx(v, id, r, dt, t) {
 export function backdrop(x, theme, VW, VH, camX, camY) {
   const L = HD.bg[theme]; if (!L) return false;
   L.forEach((l, i) => {
+    if (i === 0 && theme === 'observatory' && HD.dawn) { const k = clamp(HD.dawnK || 0, 0, 3), a = Math.floor(k), b = Math.min(3, a + 1), u = k - a; for (const [n, al] of [[a, 1], [b, u]]) { if (al <= 0.01) continue; const im = HD.dawn[n], h = VH * 1.08, w = im.naturalWidth * h / im.naturalHeight; x.globalAlpha = al; for (let ox = -((camX * l.f) % w + w) % w; ox < VW; ox += w) x.drawImage(im, ox, -(h - VH) / 2, w + 0.6, h); x.globalAlpha = 1; } return; } /* 10장 새벽 4단계를 켠 새벽종 수만큼 섞는다 */
     const im = l.img, h = VH * 1.08, w = im.naturalWidth * h / im.naturalHeight, m = (h - VH) / 2, oy = -m + clamp((480 - camY) * 0.02 * (i + 1), -m, m);
     // 이음새 없는 그림은 그대로 잇고, 아니면 한 장 걸러 좌우로 뒤집어 이음새를 감춘다
     const sx = camX * l.f; let n = Math.floor(sx / w), ox = n * w - sx;
@@ -49,21 +50,22 @@ export function tile(x, W, theme, tx, ty) {
   const put = (n, dy = 0, half = 0, ct = 0) => { const f = t[n]; if (!f) return false; const hw = half ? f.w / 2 : f.w, sx = half > 0 ? f.x + f.w / 2 : f.x; x.drawImage(im, sx, f.y + ct, hw, f.h - ct, X + (half > 0 ? T / 2 : 0) - 0.3, Y + dy - 0.3, (half ? T / 2 : T) + 0.6, T + 0.6); return true; };
   // 한 칸짜리는 왼쪽 끝 절반 + 오른쪽 끝 절반을 이어 붙인다
   const row = (l, m, r, lo, ro, dy = 0, ct = 0) => { if (lo && ro) { put(l, dy, -1, ct); put(r, dy, 1, ct); } else put(lo ? l : ro ? r : m, dy, 0, ct); };
-  if (v === 2) { row('pillow_l', 'pillow_m', 'pillow_r', W.tile(tx - 1, ty) !== 2, W.tile(tx + 1, ty) !== 2, -5); return true; }
+  if (v === 2) { const k = t.pillow_m ? 'pillow' : t.plat_m ? 'plat' : t.line_m ? 'line' : 'pillow'; row(k + '_l', k + '_m', k + '_r', W.tile(tx - 1, ty) !== 2, W.tile(tx + 1, ty) !== 2, -5); return true; } // 통과 발판: 1장 베개, 7장 선반(plat), 8장 빨랫줄(line)
   if (v !== 1 && v !== 3) return true;
   const up = !s(tx, ty - 1), dn = !s(tx, ty + 1), lf = !s(tx - 1, ty), rt = !s(tx + 1, ty);
   if (v === 3 && t.scratcher_mid) put(up && t.scratcher_top ? 'scratcher_top' : 'scratcher_mid');
   else if (up) row('solid_tl', 'solid_tm', 'solid_tr', lf, rt); else row('solid_ml', 'solid_mm', 'solid_mr', lf, rt, 0, 11); // 몸통 칸 위쪽의 짙은 접힘 띠(11px)는 잘라 내야 세로로 이어 붙였을 때 줄무늬가 안 생긴다
   // 깊은 곳은 접힘 음영색으로 살짝 가라앉힌다
   let d = 4; outer: for (let r = 1; r < 4; r++) for (let a = -r; a <= r; a++) for (let b = -r; b <= r; b++) if (Math.max(Math.abs(a), Math.abs(b)) === r && !s(tx + a, ty + b)) { d = r; break outer; }
-  if (d > 1 && v !== 3) { x.fillStyle = `rgba(47,100,94,${DEEP[d]})`; x.fillRect(X, Y, T + 0.5, T + 0.5); }
+  if (d > 1 && v !== 3) { x.fillStyle = `rgba(${theme === 'dust' ? '30,22,46' : '47,100,94'},${DEEP[d]})`; x.fillRect(X, Y, T + 0.5, T + 0.5); }
+  if (v === 3 && !t.scratcher_mid) for (const sd of [lf ? -1 : 0, rt ? 1 : 0]) if (sd) { const x0 = sd < 0 ? X : X + T - 18, g = x.createLinearGradient(x0, 0, x0 + 18, 0); g.addColorStop(0, '#c9955a'); g.addColorStop(0.5, '#f3d9a8'); g.addColorStop(1, '#b98548'); x.fillStyle = g; x.fillRect(x0, Y, 18, T + 0.5); x.strokeStyle = 'rgba(110,70,40,.55)'; x.lineWidth = 2; for (let k = 0; k < 4; k++) { x.beginPath(); x.moveTo(x0, Y + k * 12 + 2); x.lineTo(x0 + 18, Y + k * 12 + 8); x.stroke(); } } // 스크래처 그림이 없는 시트(6장)는 삼줄 띠를 덧그린다
   if (dn) { x.strokeStyle = INK; x.globalAlpha = 0.6; x.lineWidth = 1.6; x.lineCap = 'round'; x.beginPath(); x.moveTo(X + (lf ? 3 : 0), Y + T - 0.8); x.lineTo(X + T - (rt ? 3 : 0), Y + T - 0.8); x.stroke(); x.globalAlpha = 1; }
   return true;
 }
 // 타일 시트의 한 칸을 (cx, bottom) 기준으로 w 폭에 맞춰 그린다
 export function tileProp(x, theme, n, cx, bottom, w = T, dy = 0) { const set = HD.tiles[theme], f = set?.t[n]; if (!f) return false; const k = w / f.w; x.drawImage(set.img, f.x, f.y, f.w, f.h, cx - w / 2, bottom - f.h * k + dy, w, f.h * k); return true; }
 // 움직이는 발판(양탄자): 왼쪽 끝·가운데·오른쪽 끝을 칸마다 잇는다
-export function mover(x, theme, X, Y, n) { const t = HD.tiles[theme]?.t; if (!t?.mover_m) return false; for (let i = 0; i < n; i++) { const k = n === 1 ? 'mover_m' : i === 0 ? 'mover_l' : i === n - 1 ? 'mover_r' : 'mover_m', f = t[k], set = HD.tiles[theme]; x.drawImage(set.img, f.x, f.y, f.w, f.h, X + i * T - 0.3, Y - 9, T + 0.6, T); } return true; }
+export function mover(x, theme, X, Y, n) { const t = HD.tiles[theme]?.t, b = t?.mover_m ? 'mover' : t?.sheet_m ? 'sheet' : null; if (!b) return false; for (let i = 0; i < n; i++) { const k = b + (n === 1 ? '_m' : i === 0 ? '_l' : i === n - 1 ? '_r' : '_m'), f = t[k], set = HD.tiles[theme]; x.drawImage(set.img, f.x, f.y, f.w, f.h, X + i * T - 0.3, Y - 9, T + 0.6, T); } return true; } // 8장은 날아다니는 이불 대신 빨래 이불(sheet)
 
 // ───────── UI 아이콘 (96px) ─────────
 export function icon(x, n, cx, cy, size) { const u = HD.ui, f = u?.f[n]; if (!f) return false; x.drawImage(u.img, f.x, f.y, f.w, f.h, cx - size / 2, cy - size / 2, size, size); return true; }
@@ -159,15 +161,21 @@ export class CatSprite {
 }
 
 // ───────── 적 스프라이트 (시트에 있는 종류만: 1장 rat·bat …) ─────────
-const ESC = { rat: 1, rat_guard: 0.9, bat: 0.8, spear: 0.95, cobra: 0.8, brute: 1.45, boss: 1.15 }; // 그림 크기 → 기존 적 크기에 맞춘 배율
+const ESC = { rat: 1, rat_guard: 0.9, bat: 0.8, spear: 0.95, cobra: 0.8, brute: 1.45, boss: 1.15, dustbunny: 0.62, dustbunny_mini: 0.62, crab: 0.8, crow: 0.66 }; // 그림 크기 → 기존 적 크기에 맞춘 배율
 // 상태 → 클립 후보 (없으면 다음 후보, 마지막은 patrol)
 const ECLIP = { wind: ['wind', 'strike'], swind: ['wind', 'strike'], cwind: ['wind', 'strike'], strike: ['strike'], rec: ['rec', 'strike'], dive: ['dive', 'patrol'], hurt: ['hurt', 'patrol'], stun: ['stun', 'hurt', 'patrol'], dead: ['dead', 'hurt', 'patrol'], orbs: ['cast'], pillars: ['cast'], summon: ['cast'], intro: ['cast'], tele: ['cast'] };
 // 공격 한 번(예비동작 wind → 베기 strike → 회복 rec)을 attack 클립 4프레임에 나눠 싣는다: 0 = 예비, 1~2 = 베기, 3 = 회복
-const ATK = { wind: 0, swind: 0, cwind: 0, strike: 1, slam: 1, rec: 3 };
+const ATK = { wind: 0, swind: 0, cwind: 0, strike: 1, slam: 1, ram: 2, rec: 3 };
 // 문지기형 칼쥐(gk)는 철모·방패 시트가 있으면 그것으로
-export const enemySheet = (e) => (e.k === 'rat' && e.gk && HD.enemies.has('rat_guard') ? 'rat_guard' : e.k);
+export const enemySheet = (e) => (e.k === 'rat' && e.gk && HD.enemies.has('rat_guard') ? 'rat_guard' : e.k === 'bunny' ? 'dustbunny' : e.k === 'bun' ? 'dustbunny_mini' : e.k); // 먼지토끼(큰·작은)는 enemy_dustbunny 시트
 export function enemySprite(e, t) {
   const key = enemySheet(e); if (!HD.enemies.has(key)) return null; const A = (n) => anim(key + '/' + n); let a = null, i = 0;
+  if (e.k === 'crab' || e.k === 'crow') { // 7·8장 적: 상태 → 클립을 직접 고른다 (소라게 attack 4프레임 = 들썩·김·김·회복, 까마귀 fly/dive/stun)
+    const C = e.k === 'crab' ? { wind: ['attack', 0], puffw: ['attack', 0], steam: ['attack', 1 + (Math.floor((e.t || 0) * 10) % 2)], puff: ['attack', 2], rec: ['attack', 3] } : { dive: ['dive'], stun: ['stun'], stuck: ['stun'], dead: ['stun'] };
+    const c = C[e.st]; a = (c && A(c[0])) || A(e.k === 'crab' ? (Math.abs(e.vx) > 8 ? 'walk' : 'patrol') : 'fly') || A('patrol'); if (!a) return null;
+    i = c && c[1] !== undefined ? Math.min(c[1], a.frames.length - 1) : e.k === 'crab' && Math.abs(e.vx) <= 8 && !c ? 0 : Math.floor(t * a.fps * (e.st === 'wind' && e.k === 'crow' ? 2 : 1) + (e.hx || 0)) % a.frames.length;
+    const f = a.frames[i], k = (ESC[key] || 1) / (f.sc || 2); return { f, k, up: f.py * k + 4, dn: (f.h - f.py) * k + 4, hw: (f.w / 2) * k + 4 };
+  }
   const atk = A('attack') || A('strike'), cast = A('cast');
   if (cast && ['orbs', 'pillars', 'summon', 'intro', 'tele'].includes(e.st)) { a = cast; i = Math.min(a.frames.length - 1, Math.floor((e.t || 0) * a.fps)); }
   else if (atk && atk.frames.length >= 4 && e.st in ATK) { a = atk; i = e.st === 'strike' || e.st === 'slam' ? 1 + Math.min(1, Math.floor((e.t || 0) / 0.05)) : ATK[e.st]; }
