@@ -3,12 +3,12 @@
   "scale": 2,
   "facing": "right",
   "wallSide": "right",
-  "wallAnchorX": 0.77,
+  "wallAnchorX": 0.78,
   "anchor": [
     0.5,
     0.92
   ],
-  "note": "Vertical wall-hugging scratcher climb sheet (facing=right -> wall on right edge x=0.77; flip horizontally for left wall). Includes paused hang, alternating climb cycle, and 2-frame top ledge mantle.",
+  "note": "Chonky B3-volume-matched 6-frame vertical scratcher climb sheet (wallAnchorX=0.78 on right).",
   "frames": {
     "hang_0": {
       "x": 0,

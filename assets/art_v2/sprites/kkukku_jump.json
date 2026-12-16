@@ -6,7 +6,7 @@
     0.5,
     0.92
   ],
-  "note": "Rebuilt with strict 90-degree side profile feline jump biomechanics & uniform B3 (kkukku.png) head/body scale.",
+  "note": "Chonky B3-volume-matched 8-frame feline jump sheet (head ~46px, torso thickness ~50px matching kkukku.png B3).",
   "frames": {
     "crouch_0": {
       "x": 0,

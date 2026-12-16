@@ -83,6 +83,15 @@ function catClip(p) {
 // 시트에 없는 클립은 가까운 동작으로 (안 B 시트 이름: idle·run·jump·cling·attack·hurt, 스타터는 sit·idle·run·jump)
 const FB = { die: 'hurt', hurt: 'idle', hang: 'cling', climb: 'cling', cling: 'jump', dash: 'run', claw_1: 'attack', claw_2: 'attack', claw_3: 'attack', air_spin: 'attack', attack: 'run', guard: 'idle', jump_up: 'jump', jump_fall: 'jump', jump: 'run', walk: 'run', land: 'idle', sleep: 'sit', sit: 'idle' };
 const has = (n) => !!frame('kkukku/' + n);
+// 시트별 그리기 보정 배율 (표시 전용, 히트박스·물리 무관): 머리 크기가 기본 시트(kkukku.png)와 다르게 납품되면 여기서 맞춘다.
+// 2026-12-16 실측(192px 칸, 머리 = 뒤통수~코끝): kkukku 45, 보정판 kkukku_jump 47~53, kkukku_climb 48~51 / 실루엣 면적 √비 0.97·0.98 → 이미 맞아서 1.
+// (보정 전 점프 시트는 머리 ≈0.91·몸통 두께 ≈0.73 이라 1.1 이 필요했다)
+const SHEET_K = { kkukku_jump: 1, kkukku_climb: 1 };
+// 스크래처 벽 오르기 그림은 세로로 긴 고양이(머리~꼬리 90px)라 발바닥 기준이면 몸통이 히트박스(34px)보다 한참 위에 뜬다 → 이만큼 내려 몸통 가운데를 히트박스에 맞춘다(꼬리는 아래로 늘어짐)
+const WALL_DY = 24;
+// 스크래처 꼭대기 끌어올리기(mantle) 프레임에서 꼭대기 윗면(p.cy)에 닿는 발의 그림 속 y(192px 칸): mantle_0 = 윗면을 짚은 앞발 밑, mantle_1 = 윗면을 딛는 뒷발 밑.
+// 발바닥 앵커(0.92 = 177px)보다 한참 위라 그대로 그리면 공중에 뜬다 → 이 발이 윗면에 오도록 세로 위치를 맞춘다
+const MANTLE_FOOT = { mantle_0: 87, mantle_1: 163 };
 export class CatSprite {
   // sheet: 'kkukku'(게임) 또는 'kkukku_title'(타이틀 정면 앉기)
   constructor(sheet = 'kkukku') { this.sheet = sheet; this.an = new Animator(sheet, FB); this.sq = new Squash(); this.clip = 'idle'; this.tilt = 0; this.jt = 9; this.lt = 9; this.dj = 0; this.jp = null; this.pst = 'n'; }
@@ -120,9 +129,9 @@ export class CatSprite {
   // 움직임에 맞춘 스쿼시·스트레치 (스펙 3장 권장값)
   react(e) {
     switch (e.t) {
-      case 'jump': this.jt = 0; this.dj = 0; this.lt = 9; if (HD.catJump) { this.sq.play([{ sx: 0.94, sy: 1.06, t: 0 }]); break; } this.sq.play([{ sx: 1.16, sy: 0.84, t: 0.035 }, { sx: 0.88, sy: 1.14, t: 0 }]); break; // 웅크림 그림이 있으면 눌림은 그림이 맡는다
-      case 'djump': case 'leap': this.jt = 0; this.dj = e.t === 'djump' ? 1 : 0; this.lt = 9; this.sq.play([{ sx: 0.86, sy: 1.18, t: 0 }]); break;
-      case 'land': this.lt = 0; this.jt = 9; if (e.v > 200) { const a = Math.min(0.2, e.v / 3600); this.sq.play([{ sx: 1 + a, sy: 1 - a, t: 0.03 }]); } break;
+      case 'jump': this.jt = 0; this.dj = 0; this.lt = 9; if (HD.catJump) { this.sq.play([{ sx: 0.98, sy: 1.03, t: 0 }]); break; } this.sq.play([{ sx: 1.16, sy: 0.84, t: 0.035 }, { sx: 0.88, sy: 1.14, t: 0 }]); break; // 웅크림 그림이 있으면 눌림은 그림이 맡는다
+      case 'djump': case 'leap': this.jt = 0; this.dj = e.t === 'djump' ? 1 : 0; this.lt = 9; this.sq.play([HD.catJump ? { sx: 0.95, sy: 1.06, t: 0 } : { sx: 0.86, sy: 1.18, t: 0 }]); break; // 점프 시트는 이미 길게 뻗은 그림이라 가로 축소를 약하게(얇아 보이지 않게)
+      case 'land': this.lt = 0; this.jt = 9; if (e.v > 200) { const a = Math.min(HD.catJump ? 0.1 : 0.2, e.v / 3600); this.sq.play([{ sx: 1 + a, sy: 1 - a, t: 0.03 }]); } break;
       case 'dash': this.sq.play([{ sx: 0.9, sy: 1.08, t: 0.03, ox: -2 }, { sx: 1.22, sy: 0.86, t: 0 }]); break;
       case 'swipe': this.sq.play([{ sx: 0.95, sy: 1.04, t: 0.02, ox: -2 }, { sx: 1.08, sy: 0.95, t: 0, ox: 3 }]); break;
       case 'hurt': this.sq.play([{ sx: 0.86, sy: 1.12, t: 0.05 }]); break;
@@ -136,9 +145,9 @@ export class CatSprite {
   }
   // (X, Y) = 발바닥, 월드 단위. k: 추가 배율(타이틀 등)
   draw(x, p, X, Y, dir, alpha = 1, k = 1) {
-    const f = this.frame(p); if (!f) return false; const sq = this.sq, sc = k / (f.sc || 2), real = this.an.def?.name, wall = !this.jp && /hang|climb|cling/.test(this.clip) && real !== 'cling';
+    const f = this.frame(p); if (!f) return false; const sq = this.sq, sc = (k * (SHEET_K[f.sheet] ?? 1)) / (f.sc || 2), real = this.an.def?.name, wall = !this.jp && /hang|climb|cling/.test(this.clip) && real !== 'cling';
     // 오르기 시트: 발바닥이 그림 폭의 wallAnchorX 에 있어 벽(p.x + side·HW)에 바짝 붙도록 옮기고, 벽이 왼쪽이면 좌우 반전. 꼭대기를 넘으며 서서히 원래 자리로
-    if (f.wall != null && p.side) { const ov = p.st === 'climb' ? clamp(((p.ct || 0) - 0.45) / 0.55, 0, 1) : 0; dir = p.side; X += p.side * (15 /* PH.HW */ - (f.wall - 0.5) * f.w * sc) * (1 - ov); }
+    if (f.wall != null && p.side) { const ov = p.st === 'climb' ? clamp(((p.ct || 0) - 0.45) / 0.55, 0, 1) : 0; dir = p.side; X += p.side * (15 /* PH.HW */ - (f.wall - 0.5) * f.w * sc) * (1 - ov); if (p.st === 'cling') Y += WALL_DY * k; else if (MANTLE_FOOT[f.name] != null && p.cy != null) Y = p.cy - (MANTLE_FOOT[f.name] - f.py) * sc; } // 꼭대기 넘기: 짚은 발이 윗면에 닿게
     x.save(); x.globalAlpha = alpha; x.translate(X + (sq.ox || 0) * dir * k, Y);
     if (wall) { x.translate(0, -26 * k); x.rotate(-Math.PI / 2 * dir); x.scale(dir * sc, sc); x.drawImage(f.img, f.x, f.y, f.w, f.h, -f.w / 2, -f.h * 0.55, f.w, f.h); } // 매달리기 그림이 아직 없으면 점프 자세를 벽 쪽으로 세운다
     else {
